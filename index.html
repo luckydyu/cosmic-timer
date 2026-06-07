@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>코스믹 퀴즈 가디언 - 어린이 집중 타이머</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts Jua (어린이 맞춤형 둥글둥글한 폰트) -->
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Jua', 'Inter', sans-serif;
+            background-color: #0B0F19;
+            user-select: none;
+            overflow-x: hidden;
+        }
+        @keyframes monster-shake {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            20% { transform: translate(-3px, 5px) rotate(-1deg); }
+            40% { transform: translate(3px, -3px) rotate(1deg); }
+            60% { transform: translate(-5px, -2px) rotate(-0.5deg); }
+            80% { transform: translate(4px, 3px) rotate(0.5deg); }
+        }
+        @keyframes float-slow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+        @keyframes rocket-launch {
+            0% { transform: translateY(0px) scale(1); filter: drop-shadow(0 0 0px #F59E0B); }
+            20% { transform: translateY(10px) scale(1.02); filter: drop-shadow(0 0 15px #EF4444); }
+            100% { transform: translateY(-1200px) scale(0.6); filter: drop-shadow(0 0 40px #3B82F6); }
+        }
+        @keyframes warning-pulse {
+            0%, 100% { transform: scale(1); border-color: #EF4444; box-shadow: 0 0 15px rgba(239, 68, 68, 0.4); }
+            50% { transform: scale(1.03); border-color: #F59E0B; box-shadow: 0 0 30px rgba(245, 158, 11, 0.7); }
+        }
+        .animate-monster {
+            animation: monster-shake 1.5s infinite ease-in-out;
+        }
+        .animate-float {
+            animation: float-slow 4s infinite ease-in-out;
+        }
+        .animate-rocket-go {
+            animation: rocket-launch 3.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) forwards;
+        }
+        .animate-warn-card {
+            animation: warning-pulse 1s infinite alternate;
+        }
+        /* 우주 별빛 효과 */
+        .star-bg {
+            background-image: 
+                radial-gradient(white, rgba(255,255,255,.2) 2px, transparent 40px),
+                radial-gradient(white, rgba(255,255,255,.15) 1px, transparent 30px),
+                radial-gradient(white, rgba(255,255,255,.1) 2px, transparent 40px);
+            background-size: 550px 550px, 350px 350px, 250px 250px;
+            background-position: 0 0, 40px 60px, 130px 270px;
+        }
+    </style>
+</head>
+<body class="star-bg text-white min-h-screen flex flex-col justify-between p-4 md:p-6">
+
+    <!-- 헤더 영역 -->
+    <header class="w-full max-w-4xl mx-auto flex justify-between items-center bg-gray-900/80 backdrop-blur-md px-5 py-3 rounded-2xl border border-gray-800 shadow-xl">
+        <div class="flex items-center space-x-3">
+            <span class="text-3xl">🚀</span>
+            <div>
+                <h1 class="text-xl md:text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-pink-400 to-yellow-300">
+                    코스믹 퀴즈 가디언
+                </h1>
+                <p class="text-xs text-gray-400 font-sans tracking-wide">어린이 집중 타이머</p>
+            </div>
+        </div>
+        <!-- PWA / 화면 유지 상태 배지 -->
+        <div class="flex items-center space-x-2">
+            <span id="wakeLockStatus" class="px-3 py-1 text-xs bg-gray-800 text-gray-400 rounded-full flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-red-500 inline-block" id="wakeLockDot"></span>
+                화면유지 오프
+            </span>
+        </div>
+    </header>
+
+    <!-- [메인 화면 공간] 준비 화면과 실 전투 화면으로 교체됨 -->
+    <main class="flex-1 w-full max-w-4xl mx-auto my-4 md:my-6 relative flex flex-col justify-center items-center overflow-hidden rounded-3xl bg-black/40 border border-gray-800 p-4 md:p-6 shadow-inner">
+        
+        <!-- [1] 미션 설정 대기 화면 (Setup Screen) -->
+        <div id="setupScreen" class="w-full max-w-2xl mx-auto space-y-6 py-2 z-10">
+            <div class="text-center">
+                <h2 class="text-2xl md:text-3xl font-extrabold text-blue-300">🛸 우주 임무 준비 작전!</h2>
+                <p class="text-gray-400 text-xs md:text-sm mt-1">출격할 로켓과 가로막는 우주 괴물을 골라 집중을 완성해보세요!</p>
+            </div>
+
+            <!-- 로켓 선택 (3종) -->
+            <div class="space-y-2">
+                <h3 class="text-sm md:text-base text-yellow-400 flex items-center gap-1.5 font-bold">
+                    <span>🚀</span> 1단계: 마음에 드는 영웅 로켓을 골라요!
+                </h3>
+                <div class="grid grid-cols-3 gap-3">
+                    <!-- 로켓 1 -->
+                    <div id="rocketCard0" onclick="selectRocket(0)" class="bg-gray-900/80 border-2 border-gray-800 hover:border-blue-500/50 rounded-2xl p-3 text-center cursor-pointer transition-all hover:scale-105">
+                        <div class="h-20 flex justify-center items-center mb-1">
+                            <svg class="w-10 h-16" viewBox="0 0 64 128" fill="none">
+                                <path d="M 12 90 L 2 110 L 16 110 Z" fill="#EF4444"/>
+                                <path d="M 52 90 L 62 110 L 48 110 Z" fill="#EF4444"/>
+                                <path d="M 16 40 C 16 10, 48 10, 48 40 L 48 100 L 16 100 Z" fill="#F3F4F6"/>
+                                <circle cx="32" cy="45" r="8" fill="#3B82F6"/>
+                            </svg>
+                        </div>
+                        <p class="text-xs md:text-sm font-bold text-white">붉은 혜성 호</p>
+                    </div>
+                    <!-- 로켓 2 -->
+                    <div id="rocketCard1" onclick="selectRocket(1)" class="bg-gray-900/80 border-2 border-gray-800 hover:border-blue-500/50 rounded-2xl p-3 text-center cursor-pointer transition-all hover:scale-105">
+                        <div class="h-20 flex justify-center items-center mb-1">
+                            <svg class="w-10 h-16" viewBox="0 0 64 128" fill="none">
+                                <path d="M 10 85 L 0 115 L 20 105 Z" fill="#F59E0B"/>
+                                <path d="M 54 85 L 64 115 L 44 105 Z" fill="#F59E0B"/>
+                                <path d="M 16 30 C 20 5, 44 5, 48 30 L 48 100 L 16 100 Z" fill="#FBBF24"/>
+                                <path d="M 32 35 L 26 55 L 34 55 L 28 75" stroke="#EF4444" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </div>
+                        <p class="text-xs md:text-sm font-bold text-white">황금 번개 호</p>
+                    </div>
+                    <!-- 로켓 3 -->
+                    <div id="rocketCard2" onclick="selectRocket(2)" class="bg-gray-900/80 border-2 border-gray-800 hover:border-blue-500/50 rounded-2xl p-3 text-center cursor-pointer transition-all hover:scale-105">
+                        <div class="h-20 flex justify-center items-center mb-1">
+                            <svg class="w-10 h-16" viewBox="0 0 64 128" fill="none">
+                                <path d="M 14 70 L 2 100 L 20 90 Z" fill="#06B6D4"/>
+                                <path d="M 50 70 L 62 100 L 44 90 Z" fill="#06B6D4"/>
+                                <path d="M 20 20 L 44 20 L 48 95 L 16 95 Z" fill="#1E293B" stroke="#06B6D4" stroke-width="2"/>
+                                <line x1="32" y1="20" x2="32" y2="95" stroke="#06B6D4" stroke-width="2" stroke-dasharray="4 2"/>
+                            </svg>
+                        </div>
+                        <p class="text-xs md:text-sm font-bold text-white">네온 사이버 호</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 몬스터 선택 (3종) -->
+            <div class="space-y-2">
+                <h3 class="text-sm md:text-base text-pink-400 flex items-center gap-1.5 font-bold">
+                    <span>👾</span> 2단계: 대적해 무찌를 우주 괴물 지정!
+                </h3>
+                <div class="grid grid-cols-3 gap-3">
+                    <!-- 몬스터 1 -->
+                    <div id="monsterCard0" onclick="selectMonster(0)" class="bg-gray-900/80 border-2 border-gray-800 hover:border-pink-500/50 rounded-2xl p-3 text-center cursor-pointer transition-all hover:scale-105">
+                        <div class="h-20 flex justify-center items-center mb-1">
+                            <svg class="w-16 h-16" viewBox="0 0 200 200" fill="none">
+                                <circle cx="100" cy="100" r="60" fill="#A855F7"/>
+                                <circle cx="75" cy="80" r="14" fill="white"/>
+                                <circle cx="75" cy="80" r="6" fill="black"/>
+                                <circle cx="125" cy="80" r="14" fill="white"/>
+                                <circle cx="125" cy="80" r="6" fill="black"/>
+                                <circle cx="100" cy="55" r="10" fill="white"/>
+                                <circle cx="100" cy="55" r="4" fill="red"/>
+                                <path d="M 70 120 Q 100 140, 130 120 Z" fill="#1E1B4B" stroke="#F43F5E" stroke-width="4"/>
+                            </svg>
+                        </div>
+                        <p class="text-xs md:text-sm font-bold text-white">보라 가문비</p>
+                    </div>
+                    <!-- 몬스터 2 -->
+                    <div id="monsterCard1" onclick="selectMonster(1)" class="bg-gray-900/80 border-2 border-gray-800 hover:border-pink-500/50 rounded-2xl p-3 text-center cursor-pointer transition-all hover:scale-105">
+                        <div class="h-20 flex justify-center items-center mb-1">
+                            <svg class="w-16 h-16" viewBox="0 0 200 200" fill="none">
+                                <circle cx="100" cy="100" r="60" fill="#10B981"/>
+                                <circle cx="100" cy="85" r="22" fill="white"/>
+                                <circle cx="100" cy="85" r="9" fill="#065F46"/>
+                                <path d="M 75 125 Q 100 145, 125 125 Z" fill="#064E3B" stroke="#059669" stroke-width="3"/>
+                                <path d="M 85 126 L 90 133 L 95 127" fill="white"/>
+                                <path d="M 105 127 L 110 133 L 115 126" fill="white"/>
+                            </svg>
+                        </div>
+                        <p class="text-xs md:text-sm font-bold text-white">초록 외눈박이</p>
+                    </div>
+                    <!-- 몬스터 3 -->
+                    <div id="monsterCard2" onclick="selectMonster(2)" class="bg-gray-900/80 border-2 border-gray-800 hover:border-pink-500/50 rounded-2xl p-3 text-center cursor-pointer transition-all hover:scale-105">
+                        <div class="h-20 flex justify-center items-center mb-1">
+                            <svg class="w-16 h-16" viewBox="0 0 200 200" fill="none">
+                                <path d="M 100 35 L 115 10 L 125 40 Z" fill="#EF4444"/>
+                                <path d="M 100 35 L 85 10 L 75 40 Z" fill="#EF4444"/>
+                                <circle cx="100" cy="100" r="55" fill="#F97316"/>
+                                <circle cx="75" cy="90" r="10" fill="white"/>
+                                <circle cx="75" cy="90" r="4" fill="#7F1D1D"/>
+                                <circle cx="125" cy="90" r="10" fill="white"/>
+                                <circle cx="125" cy="90" r="4" fill="#7F1D1D"/>
+                                <path d="M 80 120 Q 100 105, 120 120 Z" fill="none" stroke="#7F1D1D" stroke-width="4" stroke-linecap="round"/>
+                            </svg>
+                        </div>
+                        <p class="text-xs md:text-sm font-bold text-white">파이어 스피트</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 시간 조절 패널 -->
+            <div class="space-y-2 bg-gray-950/70 border border-gray-800 rounded-2xl p-4 text-center">
+                <h3 class="text-sm md:text-base text-blue-300 font-bold">⏱️ 3단계: 임무 시간을 설정해 주세요! (1분~100분)</h3>
+                <div class="flex items-center justify-center space-x-2 md:space-x-3 py-2">
+                    <button onclick="adjustSetupMinutes(-10)" class="px-3 py-1.5 md:px-4 md:py-2 bg-gray-800 hover:bg-gray-700 text-sm md:text-base rounded-xl font-bold transition-transform active:scale-90">-10분</button>
+                    <button onclick="adjustSetupMinutes(-1)" class="px-3 py-1.5 md:px-4 md:py-2 bg-gray-800 hover:bg-gray-700 text-sm md:text-base rounded-xl font-bold transition-transform active:scale-90">-1분</button>
+                    
+                    <div class="px-6 py-2 bg-gray-900 border border-gray-700 rounded-2xl">
+                        <span id="setupTimeDisplay" class="text-3xl md:text-4xl font-mono font-extrabold text-teal-400">30분</span>
+                    </div>
+
+                    <button onclick="adjustSetupMinutes(1)" class="px-3 py-1.5 md:px-4 md:py-2 bg-gray-800 hover:bg-gray-700 text-sm md:text-base rounded-xl font-bold transition-transform active:scale-90">+1분</button>
+                    <button onclick="adjustSetupMinutes(10)" class="px-3 py-1.5 md:px-4 md:py-2 bg-gray-800 hover:bg-gray-700 text-sm md:text-base rounded-xl font-bold transition-transform active:scale-90">+10분</button>
+                </div>
+                <div class="pt-1">
+                    <button onclick="triggerQuickTest()" class="text-xs text-red-400 border border-red-900 bg-red-950/40 hover:bg-red-950/80 px-4 py-1.5 rounded-full transition-all">
+                        ⚙️ 부모님 테스트용 (10초 긴급 체험)
+                    </button>
+                </div>
+            </div>
+
+            <!-- 출격 버튼 -->
+            <button onclick="launchCosmicMission()" class="w-full py-4 bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-white text-xl font-extrabold rounded-2xl shadow-2xl transition-all active:scale-95 animate-pulse">
+                🎮 출격 완료! 대격퇴 작전 시작!
+            </button>
+        </div>
+
+        <!-- [2] 실시간 대치 화면 (Battle Screen - 대기 시 숨김) -->
+        <div id="battleScreen" class="hidden w-full flex flex-col justify-center items-center relative min-h-[400px]">
+            <!-- 실시간 성취도 배경 (진행될 수록 선명해짐) -->
+            <div id="spacePortBg" class="absolute inset-0 z-0 transition-all duration-1000 opacity-20 flex justify-center items-end pointer-events-none pb-12">
+                <svg class="w-full max-w-lg h-72 text-indigo-900" viewBox="0 0 500 300" fill="currentColor">
+                    <path d="M 150 300 L 170 100 L 190 100 L 210 300 Z" opacity="0.3"/>
+                    <path d="M 290 300 L 310 100 L 330 100 L 350 300 Z" opacity="0.3"/>
+                    <rect x="210" y="80" width="80" height="220" opacity="0.2"/>
+                    <line x1="150" y1="280" x2="350" y2="280" stroke="currentColor" stroke-width="4"/>
+                    <line x1="210" y1="120" x2="290" y2="120" stroke="currentColor" stroke-width="2"/>
+                    <line x1="210" y1="180" x2="290" y2="180" stroke="currentColor" stroke-width="2"/>
+                    <circle cx="250" cy="50" r="12" class="fill-yellow-500 animate-pulse"/>
+                </svg>
+            </div>
+
+            <!-- 아군 로켓 구역 (왼쪽 하단 대기 중) -->
+            <div id="rocketContainer" class="absolute bottom-6 left-6 z-10 transition-all duration-500 animate-float">
+                <!-- 선택된 로켓이 JS로 동적 삽입됩니다 -->
+            </div>
+
+            <!-- 대치 전선: 괴물 둥지 -->
+            <div id="battleArena" class="z-10 flex flex-col items-center justify-center w-full max-w-md my-auto relative">
+                
+                <!-- 우주 몬스터 (남은 시간에 비례해 수축) -->
+                <div id="monsterWrapper" class="relative w-64 h-64 md:w-80 md:h-80 flex items-center justify-center transition-all duration-1000 animate-monster">
+                    <!-- 선택된 몬스터가 JS로 동적 삽입됩니다 -->
+                    
+                    <!-- 타격 대미지 이펙트 링 -->
+                    <div id="damageRing" class="absolute inset-0 border-4 border-red-500 rounded-full scale-50 opacity-0 pointer-events-none transition-all duration-300"></div>
+                </div>
+
+                <!-- 몬스터 에너지바 및 디지털 타이머 -->
+                <div class="w-full bg-gray-900/95 border border-gray-700 rounded-2xl p-4 shadow-2xl text-center space-y-3 mt-4 relative">
+                    <div class="flex justify-between items-center text-sm px-1">
+                        <span id="monsterNameBadge" class="text-pink-400 font-bold tracking-wider">👾 우주 가문비 몬스터</span>
+                        <span id="hpPercentage" class="text-yellow-400 font-bold">HP 100%</span>
+                    </div>
+                    <!-- 네온 HP 게이지 -->
+                    <div class="w-full bg-gray-950 h-6 rounded-full overflow-hidden border border-gray-800 p-0.5">
+                        <div id="hpProgressBar" class="h-full bg-gradient-to-r from-red-600 via-pink-500 to-red-400 rounded-full shadow-lg shadow-pink-500/20 transition-all duration-300" style="width: 100%"></div>
+                    </div>
+                    <!-- 대형 시각 카운터 -->
+                    <div id="digitalTimer" class="text-5xl md:text-6xl font-mono font-extrabold text-blue-300 drop-shadow-[0_0_10px_rgba(59,130,246,0.5)] tracking-widest">
+                        30:00
+                    </div>
+                </div>
+            </div>
+
+            <!-- "화면 보지 마!" 경고 전용 대화창 카드 (기본 숨김) -->
+            <div id="warningCard" class="hidden absolute top-12 left-1/2 -translate-x-1/2 z-40 w-11/12 max-w-sm animate-warn-card bg-gradient-to-br from-red-600 to-yellow-600 border-4 border-yellow-300 rounded-2xl p-4 shadow-2xl flex items-center space-x-4">
+                <div class="flex-shrink-0 bg-white rounded-full p-1.5 shadow-md">
+                    <svg class="w-16 h-16" viewBox="0 0 64 64" fill="none">
+                        <circle cx="32" cy="32" r="26" fill="#4F46E5"/>
+                        <circle cx="32" cy="32" r="22" fill="#E0E7FF"/>
+                        <circle cx="32" cy="36" r="14" fill="#FED7AA"/>
+                        <ellipse cx="26" cy="34" r="2" fill="#1E1B4B"/>
+                        <ellipse cx="38" cy="34" r="2" fill="#1E1B4B"/>
+                        <path d="M 26 26 Q 28 29, 25 31" stroke="#3B82F6" stroke-width="2" fill="none"/>
+                        <path d="M 28 42 Q 32 38, 36 42" stroke="#EF4444" stroke-width="3" fill="none" stroke-linecap="round"/>
+                        <path d="M 16 30 Q 32 18, 48 30 Q 32 32, 16 30 Z" fill="rgba(59, 130, 246, 0.4)" stroke="#2563EB" stroke-width="1.5"/>
+                    </svg>
+                </div>
+                <div class="flex-1">
+                    <h4 class="text-yellow-200 text-lg font-extrabold leading-none">⚠️ 화면 집중 경보!</h4>
+                    <p class="text-white text-base leading-tight mt-1">
+                        "캡틴! 저를 보지 마시고, <span class="underline underline-offset-4 decoration-yellow-400 font-extrabold">진짜 학습지</span>에 집중해서 에너지를 보내주세요!"
+                    </p>
+                    <button onclick="hideScreenWarning()" class="mt-2.5 bg-yellow-400 hover:bg-yellow-300 text-gray-900 text-xs px-3 py-1 rounded-md font-extrabold transition-all">
+                        문제집 풀러 가기 ✏️
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- 하단 제어 패널 (대결 중에만 조작 버튼 표출) -->
+    <footer class="w-full max-w-4xl mx-auto">
+        <div id="battleController" class="hidden bg-gray-900/90 border border-gray-800 rounded-3xl p-5 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center space-x-2">
+                <span class="text-sm text-gray-400">💡 학습 지령 작동 중. 딴짓 방지 장치가 대기하고 있습니다.</span>
+            </div>
+            <div class="flex items-center space-x-3 w-full md:w-auto">
+                <button id="resetBtn" onclick="resetTimer()" class="flex-1 md:flex-none px-6 py-3 bg-gray-800 hover:bg-gray-700 rounded-2xl text-base text-gray-300 transition-all font-bold active:scale-95">
+                    🔄 작전 취소 (뒤로가기)
+                </button>
+                <button id="startPauseBtn" onclick="toggleTimer()" class="flex-1 md:flex-none px-10 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 rounded-2xl text-base text-white font-extrabold transition-all active:scale-95 shadow-lg">
+                    ⏸️ 잠시 멈춤
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- 미션 대성공 시상대 모달 -->
+    <div id="victoryModal" class="hidden fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col justify-center items-center p-6 text-center select-none">
+        
+        <!-- 성취 불꽃 가루 축포 시각 연출 컨테이너 -->
+        <div class="absolute inset-0 pointer-events-none overflow-hidden" id="confettiContainer"></div>
+
+        <div class="relative bg-gradient-to-b from-gray-900 to-indigo-950 border-4 border-emerald-400 rounded-3xl p-8 max-w-lg w-full shadow-2xl space-y-6">
+            <div class="text-7xl animate-bounce">🏆</div>
+            
+            <div>
+                <h2 class="text-3xl md:text-4xl text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-emerald-400 to-teal-300 font-extrabold">
+                    미션 대클리어 성공!
+                </h2>
+                <p class="text-emerald-300 text-base font-extrabold mt-2">오늘 학습지에 완전히 몰입하여 괴물을 물리쳤습니다!</p>
+                <p class="text-gray-400 text-xs mt-1">로켓이 추진력을 얻어 우주 정거장으로 쏘아 올려졌어요.</p>
+            </div>
+
+            <!-- 발사 성공 그래픽 플레이트 -->
+            <div class="bg-white/5 border border-white/10 rounded-2xl p-6">
+                <div class="text-6xl mb-2">⭐🚀🎆</div>
+                <h3 class="text-lg text-white font-extrabold">스스로 약속을 지킨 명예 대원</h3>
+                <p class="text-xs text-gray-400 mt-1 font-sans">"지구상에서 가장 훌륭한 집중 에너지 발산 성공!"</p>
+            </div>
+
+            <!-- 돌아가기 버튼 -->
+            <button onclick="closeVictoryModal()" class="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-extrabold text-lg rounded-2xl transition-all shadow-lg active:scale-95">
+                새로운 작전 세팅하기 🚀
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- 캐릭터 데이터베이스 (HTML/SVG 조합 템플릿) ---
+        const ROCKET_TEMPLATES = [
+            // 0: 붉은 혜성 호
+            `<svg id="heroRocket" class="w-16 h-28 md:w-20 md:h-36 drop-shadow-lg" viewBox="0 0 64 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M 12 90 L 2 110 L 16 110 Z" fill="#EF4444"/>
+                <path d="M 52 90 L 62 110 L 48 110 Z" fill="#EF4444"/>
+                <path d="M 16 40 C 16 10, 48 10, 48 40 L 48 100 L 16 100 Z" fill="#F3F4F6"/>
+                <circle cx="32" cy="45" r="8" fill="#3B82F6" stroke="#D1D5DB" stroke-width="2"/>
+                <circle cx="32" cy="45" r="5" fill="#93C5FD"/>
+                <rect x="24" y="100" width="16" height="8" fill="#4B5563"/>
+                <path id="rocketFlame" class="hidden" d="M 24 108 L 32 135 L 40 108 Z" fill="#F59E0B">
+                    <animate attributeName="opacity" values="0.5;1;0.5" dur="0.1s" repeatCount="indefinite"/>
+                </path>
+            </svg>`,
+            // 1: 황금 번개 호
+            `<svg id="heroRocket" class="w-16 h-28 md:w-20 md:h-36 drop-shadow-lg" viewBox="0 0 64 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M 10 85 L 0 115 L 20 105 Z" fill="#F59E0B"/>
+                <path d="M 54 85 L 64 115 L 44 105 Z" fill="#F59E0B"/>
+                <path d="M 16 30 C 20 5, 44 5, 48 30 L 48 100 L 16 100 Z" fill="#FBBF24"/>
+                <path d="M 32 35 L 26 55 L 34 55 L 28 75" stroke="#EF4444" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                <rect x="22" y="100" width="20" height="8" fill="#78350F"/>
+                <path id="rocketFlame" class="hidden" d="M 22 108 L 32 138 L 42 108 Z" fill="#EF4444">
+                    <animate attributeName="opacity" values="0.5;1;0.5" dur="0.1s" repeatCount="indefinite"/>
+                </path>
+            </svg>`,
+            // 2: 네온 사이버 호
+            `<svg id="heroRocket" class="w-16 h-28 md:w-20 md:h-36 drop-shadow-lg" viewBox="0 0 64 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M 14 70 L 2 100 L 20 90 Z" fill="#06B6D4"/>
+                <path d="M 50 70 L 62 100 L 44 90 Z" fill="#06B6D4"/>
+                <path d="M 20 20 L 44 20 L 48 95 L 16 95 Z" fill="#1E293B" stroke="#06B6D4" stroke-width="2"/>
+                <line x1="32" y1="20" x2="32" y2="95" stroke="#06B6D4" stroke-width="2" stroke-dasharray="4 2"/>
+                <rect x="24" y="95" width="16" height="10" fill="#0F172A" stroke="#06B6D4"/>
+                <path id="rocketFlame" class="hidden" d="M 24 105 L 32 135 L 40 105 Z" fill="#06B6D4">
+                    <animate attributeName="opacity" values="0.5;1;0.5" dur="0.1s" repeatCount="indefinite"/>
+                </path>
+            </svg>`
+        ];
+
+        const MONSTER_TEMPLATES = [
+            // 0: 보라 가문비
+            {
+                name: "👾 보라 가문비 몬스터",
+                svg: `<svg id="spaceMonster" class="w-full h-full filter drop-shadow-2xl" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M 50 50 Q 30 20, 40 10 Q 50 0, 70 35 Z" fill="#EC4899"/>
+                    <path d="M 150 50 Q 170 20, 160 10 Q 150 0, 130 35 Z" fill="#EC4899"/>
+                    <path d="M 30 100 Q 0 90, 10 110 Q 20 130, 40 115 Z" fill="#8B5CF6"/>
+                    <path d="M 170 100 Q 200 90, 190 110 Q 180 130, 160 115 Z" fill="#8B5CF6"/>
+                    <circle cx="100" cy="100" r="65" fill="url(#monsterGrad0)"/>
+                    <circle cx="65" cy="85" r="8" fill="#D946EF" opacity="0.6"/>
+                    <circle cx="135" cy="85" r="10" fill="#6366F1" opacity="0.5"/>
+                    <circle cx="75" cy="80" r="16" fill="white"/>
+                    <circle id="pupilL" cx="75" cy="80" r="7" fill="#1E1B4B"/>
+                    <circle cx="125" cy="80" r="16" fill="white"/>
+                    <circle id="pupilR" cx="125" cy="80" r="7" fill="#1E1B4B"/>
+                    <circle cx="100" cy="60" r="12" fill="white"/>
+                    <circle id="pupilMid" cx="100" cy="60" r="5" fill="#EF4444"/>
+                    <path d="M 70 115 Q 100 135, 130 115 Z" fill="#1E1B4B" stroke="#F43F5E" stroke-width="4"/>
+                    <rect x="85" y="117" width="8" height="6" fill="white" rx="1"/>
+                    <rect x="107" y="117" width="8" height="6" fill="white" rx="1"/>
+                    <g id="bandAids" class="hidden opacity-90">
+                        <path d="M 45 75 L 75 95" stroke="#FBBF24" stroke-width="12" stroke-linecap="round"/>
+                        <path d="M 75 75 L 45 95" stroke="#FBBF24" stroke-width="12" stroke-linecap="round"/>
+                    </g>
+                    <defs>
+                        <radialGradient id="monsterGrad0" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stop-color="#A855F7"/>
+                            <stop offset="70%" stop-color="#7C3AED"/>
+                            <stop offset="100%" stop-color="#4C1D95"/>
+                        </radialGradient>
+                    </defs>
+                </svg>`
+            },
+            // 1: 초록 외눈박이
+            {
+                name: "👽 말랑초록 외눈 괴물",
+                svg: `<svg id="spaceMonster" class="w-full h-full filter drop-shadow-2xl" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M 100 35 L 85 10 Q 100 0, 115 10 Z" fill="#10B981" stroke="#047857" stroke-width="2"/>
+                    <path d="M 40 100 Q 10 120, 20 140 Q 40 130, 50 110 Z" fill="#059669"/>
+                    <path d="M 160 100 Q 190 120, 180 140 Q 160 130, 150 110 Z" fill="#059669"/>
+                    <circle cx="100" cy="110" r="60" fill="url(#monsterGrad1)"/>
+                    <circle cx="100" cy="95" r="24" fill="white" stroke="#047857" stroke-width="3"/>
+                    <circle id="pupilL" cx="100" cy="95" r="10" fill="#065F46"/>
+                    <circle cx="103" cy="91" r="4" fill="white"/>
+                    <path d="M 75 130 Q 100 155, 125 130 Z" fill="#064E3B" stroke="#059669" stroke-width="3"/>
+                    <path d="M 85 131 L 90 138 L 95 127" fill="white"/>
+                    <path d="M 105 127 L 110 133 L 115 126" fill="white"/>
+                    <g id="bandAids" class="hidden opacity-90">
+                        <path d="M 50 80 L 80 100" stroke="#FBBF24" stroke-width="12" stroke-linecap="round"/>
+                        <path d="M 80 80 L 50 100" stroke="#FBBF24" stroke-width="12" stroke-linecap="round"/>
+                    </g>
+                    <defs>
+                        <radialGradient id="monsterGrad1" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stop-color="#34D399"/>
+                            <stop offset="70%" stop-color="#10B981"/>
+                            <stop offset="100%" stop-color="#065F46"/>
+                        </radialGradient>
+                    </defs>
+                </svg>`
+            },
+            // 2: 파이어 스피트
+            {
+                name: "🔥 심술쟁이 화염 정령",
+                svg: `<svg id="spaceMonster" class="w-full h-full filter drop-shadow-2xl" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M 100 40 L 115 15 L 125 45 Z" fill="#EF4444"/>
+                    <path d="M 100 40 L 85 15 L 75 45 Z" fill="#EF4444"/>
+                    <path d="M 50 80 L 20 70 L 45 95 Z" fill="#F59E0B"/>
+                    <path d="M 150 80 L 180 70 L 155 95 Z" fill="#F59E0B"/>
+                    <path d="M 60 140 L 40 170 L 80 155 Z" fill="#EF4444"/>
+                    <path d="M 140 140 L 160 170 L 120 155 Z" fill="#EF4444"/>
+                    <circle cx="100" cy="100" r="55" fill="url(#monsterGrad2)"/>
+                    <path d="M 65 75 L 85 85" stroke="#7F1D1D" stroke-width="4" stroke-linecap="round"/>
+                    <circle cx="75" cy="90" r="10" fill="white"/>
+                    <circle id="pupilL" cx="75" cy="90" r="5" fill="#7F1D1D"/>
+                    <path d="M 135 75 L 115 85" stroke="#7F1D1D" stroke-width="4" stroke-linecap="round"/>
+                    <circle cx="125" cy="90" r="10" fill="white"/>
+                    <circle id="pupilR" cx="125" cy="90" r="5" fill="#7F1D1D"/>
+                    <path d="M 80 120 Q 100 105, 120 120 Q 100 135, 80 120 Z" fill="#7F1D1D" stroke="#EF4444" stroke-width="2"/>
+                    <g id="bandAids" class="hidden opacity-90">
+                        <path d="M 110 80 L 140 100" stroke="#FBBF24" stroke-width="12" stroke-linecap="round"/>
+                        <path d="M 140 80 L 110 100" stroke="#FBBF24" stroke-width="12" stroke-linecap="round"/>
+                    </g>
+                    <defs>
+                        <radialGradient id="monsterGrad2" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stop-color="#FBBF24"/>
+                            <stop offset="60%" stop-color="#F97316"/>
+                            <stop offset="100%" stop-color="#9A3412"/>
+                        </radialGradient>
+                    </defs>
+                </svg>`
+            }
+        ];
+
+        // --- 전역 임무 기동 상태 제어부 ---
+        let selectedRocket = 0;
+        let selectedMonster = 0;
+        let setupMinutes = 30; // 기본 30분 집중
+
+        let totalTime = 30 * 60; 
+        let remainingTime = totalTime;
+        let timerId = null;
+        let isPaused = true;
+        let isTestMode = false;
+        let wakeLock = null;
+        let warningTimer = null;
+
+        // --- 오디오 신디사이저 (Web Audio API) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playSynthSound(type) {
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'start') {
+                    // 레트로풍 기분좋은 기동 시그널음
+                    const now = audioCtx.currentTime;
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(261.63, now); // C4
+                    osc.frequency.setValueAtTime(329.63, now + 0.1); // E4
+                    osc.frequency.setValueAtTime(392.00, now + 0.2); // G4
+                    osc.frequency.setValueAtTime(523.25, now + 0.3); // C5
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+                    osc.start(now);
+                    osc.stop(now + 0.5);
+                } else if (type === 'tick') {
+                    // 집중 방해 없는 최소화 클릭 비트
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(700, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.03, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.04);
+                } else if (type === 'warn') {
+                    // 경고를 알리는 조종사 부드러운 하강음
+                    const now = audioCtx.currentTime;
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(659.25, now); // E5
+                    osc.frequency.setValueAtTime(523.25, now + 0.15); // C5
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
+                    osc.start(now);
+                    osc.stop(now + 0.45);
+                } else if (type === 'victory') {
+                    // 미션 성공 환희의 성취 비트 오케스트라
+                    const now = audioCtx.currentTime;
+                    const scale = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+                    scale.forEach((freq, idx) => {
+                        const tempOsc = audioCtx.createOscillator();
+                        const tempGain = audioCtx.createGain();
+                        tempOsc.type = 'sine';
+                        tempOsc.frequency.setValueAtTime(freq, now + idx * 0.12);
+                        tempGain.gain.setValueAtTime(0.15, now + idx * 0.12);
+                        tempGain.gain.exponentialRampToValueAtTime(0.01, now + idx * 0.12 + 0.6);
+                        tempOsc.connect(tempGain);
+                        tempGain.connect(audioCtx.destination);
+                        tempOsc.start(now + idx * 0.12);
+                        tempOsc.stop(now + idx * 0.12 + 0.6);
+                    });
+                } else if (type === 'explosion') {
+                    // 화이트 노이즈 기반 연기/폭발 타격 시그널
+                    const bufferSize = audioCtx.sampleRate * 1.5;
+                    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        data[i] = Math.random() * 2 - 1;
+                    }
+                    const noise = audioCtx.createBufferSource();
+                    noise.buffer = buffer;
+                    const filter = audioCtx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(1000, audioCtx.currentTime);
+                    filter.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 1.5);
+
+                    noise.connect(filter);
+                    filter.connect(gain);
+                    gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1.5);
+                    noise.start();
+                    noise.stop(audioCtx.currentTime + 1.5);
+                }
+            } catch (e) {
+                console.warn('Audio contextual synthesizer failure:', e);
+            }
+        }
+
+        // --- PWA 화면 유지 (Wake Lock) ---
+        async function requestWakeLock() {
+            try {
+                if ('wakeLock' in navigator) {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                    const dot = document.getElementById('wakeLockDot');
+                    const text = document.getElementById('wakeLockStatus');
+                    dot.classList.remove('bg-red-500');
+                    dot.classList.add('bg-emerald-500');
+                    text.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> 화면유지 작동중`;
+                }
+            } catch (err) {
+                console.warn(`Wake Lock active skip: ${err.message}`);
+            }
+        }
+
+        function releaseWakeLock() {
+            if (wakeLock !== null) {
+                wakeLock.release().then(() => {
+                    wakeLock = null;
+                    const dot = document.getElementById('wakeLockDot');
+                    const text = document.getElementById('wakeLockStatus');
+                    dot.classList.remove('bg-emerald-500');
+                    dot.classList.add('bg-red-500');
+                    text.innerHTML = `<span class="w-2 h-2 rounded-full bg-red-500 inline-block"></span> 화면유지 오프`;
+                });
+            }
+        }
+
+        // --- 준비 화면 조작 함수 ---
+        function selectRocket(idx) {
+            selectedRocket = idx;
+            // 로켓 카드 선택 시각 업데이트
+            for (let i = 0; i < 3; i++) {
+                const card = document.getElementById(`rocketCard${i}`);
+                if (i === idx) {
+                    card.className = "bg-teal-950/40 border-2 border-teal-500 rounded-2xl p-3 text-center cursor-pointer transition-all scale-105 ring-2 ring-teal-500/50";
+                } else {
+                    card.className = "bg-gray-900/80 border-2 border-gray-800 hover:border-blue-500/50 rounded-2xl p-3 text-center cursor-pointer transition-all hover:scale-105";
+                }
+            }
+            playSynthSound('tick');
+        }
+
+        function selectMonster(idx) {
+            selectedMonster = idx;
+            // 몬스터 카드 선택 시각 업데이트
+            for (let i = 0; i < 3; i++) {
+                const card = document.getElementById(`monsterCard${i}`);
+                if (i === idx) {
+                    card.className = "bg-pink-950/40 border-2 border-pink-500 rounded-2xl p-3 text-center cursor-pointer transition-all scale-105 ring-2 ring-pink-500/50";
+                } else {
+                    card.className = "bg-gray-900/80 border-2 border-gray-800 hover:border-pink-500/50 rounded-2xl p-3 text-center cursor-pointer transition-all hover:scale-105";
+                }
+            }
+            playSynthSound('tick');
+        }
+
+        function adjustSetupMinutes(amount) {
+            setupMinutes += amount;
+            if (setupMinutes < 1) setupMinutes = 1;
+            if (setupMinutes > 100) setupMinutes = 100;
+            
+            document.getElementById('setupTimeDisplay').innerText = `${setupMinutes}분`;
+            isTestMode = false;
+            playSynthSound('tick');
+        }
+
+        function triggerQuickTest() {
+            isTestMode = true;
+            setupMinutes = 1; // 내부 표시용 최소값 조율
+            document.getElementById('setupTimeDisplay').innerText = `⚡ 10초 체험`;
+            playSynthSound('start');
+        }
+
+        // --- 임무 실시간 연계 제어부 ---
+        function launchCosmicMission() {
+            // 대기화면 -> 대결화면 변경 및 타겟 인젝션
+            document.getElementById('setupScreen').classList.add('hidden');
+            document.getElementById('battleScreen').classList.remove('hidden');
+            document.getElementById('battleController').classList.remove('hidden');
+
+            // 1. 설정값 장전
+            if (isTestMode) {
+                totalTime = 10; // 테스트용 단 10초
+            } else {
+                totalTime = setupMinutes * 60;
+            }
+            remainingTime = totalTime;
+
+            // 2. 동적 아바타 주입
+            document.getElementById('rocketContainer').innerHTML = ROCKET_TEMPLATES[selectedRocket];
+            
+            const targetMon = MONSTER_TEMPLATES[selectedMonster];
+            document.getElementById('monsterWrapper').innerHTML = targetMon.svg + `<div id="damageRing" class="absolute inset-0 border-4 border-red-500 rounded-full scale-50 opacity-0 pointer-events-none transition-all duration-300"></div>`;
+            document.getElementById('monsterNameBadge').innerText = targetMon.name;
+
+            // 3. 타이머 발사
+            startTimer();
+        }
+
+        function toggleTimer() {
+            if (isPaused) {
+                startTimer();
+            } else {
+                pauseTimer();
+            }
+        }
+
+        function startTimer() {
+            if (remainingTime <= 0) return;
+            isPaused = false;
+
+            document.getElementById('startPauseBtn').innerText = "⏸️ 잠시 멈춤";
+            document.getElementById('startPauseBtn').className = "flex-1 md:flex-none px-10 py-3 bg-gradient-to-r from-yellow-500 to-amber-600 rounded-2xl text-base text-white font-extrabold transition-all active:scale-95 shadow-lg";
+
+            requestWakeLock();
+            playSynthSound('start');
+
+            // 화면 응시 경고 작동 예보
+            scheduleScreenWarning();
+
+            timerId = setInterval(() => {
+                remainingTime--;
+                updateUI();
+
+                if (remainingTime % 5 === 0) {
+                    playSynthSound('tick');
+                }
+
+                // 주기적 보스 타격 충격 이펙트 발산
+                triggerMonsterDamageEffect();
+
+                if (remainingTime <= 0) {
+                    completeMission();
+                }
+            }, 1000);
+        }
+
+        function pauseTimer() {
+            isPaused = true;
+            clearInterval(timerId);
+            clearTimeout(warningTimer);
+            document.getElementById('startPauseBtn').innerText = "🎬 계속 기동!";
+            document.getElementById('startPauseBtn').className = "flex-1 md:flex-none px-10 py-3 bg-gradient-to-r from-emerald-500 to-teal-600 rounded-2xl text-base text-white font-extrabold transition-all active:scale-95 shadow-lg";
+            releaseWakeLock();
+        }
+
+        function resetTimer() {
+            pauseTimer();
+            hideScreenWarning();
+            isTestMode = false;
+            setupMinutes = 30; // 30분 초기 리셋
+
+            // 로켓 추진 비활성 및 화면 구조 세팅
+            document.getElementById('battleScreen').classList.add('hidden');
+            document.getElementById('battleController').classList.add('hidden');
+            document.getElementById('setupScreen').classList.remove('hidden');
+
+            document.getElementById('spacePortBg').style.opacity = '0.2';
+            document.getElementById('setupTimeDisplay').innerText = `30분`;
+
+            // 모든 카드 상태 초기화화
+            selectRocket(0);
+            selectMonster(0);
+        }
+
+        // --- 실시간 렌더링 프레임 갱신 ---
+        function updateUI() {
+            // 시간 계측 표시
+            const mins = Math.floor(remainingTime / 60);
+            const secs = remainingTime % 60;
+            document.getElementById('digitalTimer').innerText = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+            // 보스 체력 바 갱신
+            const ratio = remainingTime / totalTime;
+            const percentage = Math.ceil(ratio * 100);
+            document.getElementById('hpPercentage').innerText = `HP ${percentage}%`;
+            document.getElementById('hpProgressBar').style.width = `${percentage}%`;
+
+            // 크기 대입 스케일 다운 (최소 50% 크기)
+            const minScale = 0.5;
+            const currentScale = minScale + (1 - minScale) * ratio;
+            document.getElementById('monsterWrapper').style.transform = `scale(${currentScale})`;
+
+            // 체력 50% 미만 시 괴물 상처/아픔 표시
+            const bandAids = document.getElementById('bandAids');
+            if (bandAids) {
+                if (ratio < 0.5 && ratio > 0) {
+                    bandAids.classList.remove('hidden');
+                    document.getElementById('spacePortBg').style.opacity = '0.6';
+                } else if (ratio === 0) {
+                    bandAids.classList.add('hidden');
+                }
+            }
+
+            // 실시간 몬스터 눈동자 미세 구르기
+            const pupilL = document.getElementById('pupilL');
+            const pupilR = document.getElementById('pupilR');
+            const pupilOffset = (1 - ratio) * 5;
+            if (pupilL) pupilL.setAttribute('cx', parseFloat(pupilL.getAttribute('cx') || 100) + Math.sin(remainingTime) * pupilOffset * 0.1);
+            if (pupilR) pupilR.setAttribute('cx', parseFloat(pupilR.getAttribute('cx') || 125) + Math.sin(remainingTime) * pupilOffset * 0.1);
+        }
+
+        function triggerMonsterDamageEffect() {
+            const ring = document.getElementById('damageRing');
+            if (!ring) return;
+            ring.classList.remove('scale-50', 'opacity-0');
+            ring.classList.add('scale-100', 'opacity-80');
+
+            const wrapper = document.getElementById('monsterWrapper');
+            wrapper.style.filter = "hue-rotate(35deg) saturate(1.8)";
+
+            setTimeout(() => {
+                ring.classList.remove('scale-100', 'opacity-80');
+                ring.classList.add('scale-50', 'opacity-0');
+                wrapper.style.filter = "none";
+            }, 300);
+        }
+
+        // --- 집중 유도 센서 제어 ---
+        function scheduleScreenWarning() {
+            if (isTestMode) {
+                // 테스트 모드에서는 빠른 관찰을 위해 4초 뒤 출현
+                warningTimer = setTimeout(() => {
+                    showScreenWarning();
+                }, 4000);
+            } else {
+                // 실전 모드: 1분 30초 ~ 3분 30초 랜덤 구간에 아빠 대원 경고
+                const delay = (90 + Math.random() * 120) * 1000;
+                warningTimer = setTimeout(() => {
+                    showScreenWarning();
+                }, delay);
+            }
+        }
+
+        function showScreenWarning() {
+            if (remainingTime <= 0) return;
+            document.getElementById('warningCard').classList.remove('hidden');
+            playSynthSound('warn');
+        }
+
+        function hideScreenWarning() {
+            document.getElementById('warningCard').classList.add('hidden');
+            if (!isPaused) {
+                scheduleScreenWarning();
+            }
+        }
+
+        // --- 완주 장치 작동 ---
+        function completeMission() {
+            pauseTimer();
+            
+            // 몬스터 파괴
+            const monster = document.getElementById('spaceMonster');
+            if (monster) monster.classList.add('opacity-0');
+            playSynthSound('explosion');
+
+            // 불꽃 가동 및 로켓 추진 이탈
+            const rocket = document.getElementById('heroRocket');
+            const flame = document.getElementById('rocketFlame');
+            if (flame) flame.classList.remove('hidden');
+            if (rocket) rocket.classList.add('animate-rocket-go');
+
+            document.getElementById('spacePortBg').style.opacity = '1.0';
+
+            // 우주 돌파 후 승리 보고서 팝업 (1.8초 뒤)
+            setTimeout(() => {
+                triggerVictoryPortal();
+            }, 1800);
+        }
+
+        function triggerVictoryPortal() {
+            playSynthSound('victory');
+            spawnConfetti();
+            document.getElementById('victoryModal').classList.remove('hidden');
+        }
+
+        function closeVictoryModal() {
+            document.getElementById('victoryModal').classList.add('hidden');
+            resetTimer();
+        }
+
+        // --- 꽃가루 대포 물리 합성 장치 ---
+        function spawnConfetti() {
+            const container = document.getElementById('confettiContainer');
+            container.innerHTML = '';
+            const colors = ['#F59E0B', '#10B981', '#3B82F6', '#EC4899', '#8B5CF6', '#EF4444'];
+            for (let i = 0; i < 70; i++) {
+                const conf = document.createElement('div');
+                conf.className = 'absolute rounded-sm pointer-events-none';
+                conf.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                conf.style.width = `${Math.random() * 8 + 6}px`;
+                conf.style.height = `${Math.random() * 12 + 6}px`;
+                conf.style.left = `${Math.random() * 100}%`;
+                conf.style.top = `-5%`;
+                conf.style.opacity = Math.random();
+                conf.style.transform = `rotate(${Math.random() * 360}deg)`;
+                
+                const duration = Math.random() * 3 + 2;
+                conf.style.transition = `all ${duration}s cubic-bezier(0.1, 0.8, 0.3, 1)`;
+                container.appendChild(conf);
+
+                setTimeout(() => {
+                    conf.style.top = '105%';
+                    conf.style.left = `${parseFloat(conf.style.left) + (Math.random() * 20 - 10)}%`;
+                    conf.style.transform = `rotate(${Math.random() * 720}deg)`;
+                    conf.style.opacity = '0';
+                }, 50);
+            }
+        }
+
+        // --- 최초 상태 실행 시 대기조 수립 ---
+        window.onload = function() {
+            selectRocket(0);
+            selectMonster(0);
+        };
+
+        // --- 가상 오프라인 지원 Service Worker ---
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                const swCode = `
+                    const CACHE_NAME = 'cq-guard-v2';
+                    const ASSETS = ['/', '/index.html'];
+                    self.addEventListener('install', (e) => {
+                        e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
+                    });
+                    self.addEventListener('fetch', (e) => {
+                        e.respondWith(caches.match(e.request).then((res) => res || fetch(e.request)));
+                    });
+                `;
+                const blob = new Blob([swCode], { type: 'application/javascript' });
+                const swUrl = URL.createObjectURL(blob);
+                navigator.serviceWorker.register(swUrl)
+                    .then(reg => console.log('Cosmic V2 Local Service Worker Activated!'))
+                    .catch(err => console.warn('PWA dynamic registration skipped:', err));
+            });
+        }
+    </script>
+</body>
+</html>
